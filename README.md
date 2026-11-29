@@ -212,8 +212,6 @@ The prior firmware must match exactly: the nearest version is not sufficient.
 BSDIFF/PUFFDIFF operations buffer their source, patch streams, and result;
 very large operations can require substantial RAM.
 
-See [real OTA validation and reproduction steps](docs/incremental-ota-testing.md).
-
 ### Commands
 
 ```sh
