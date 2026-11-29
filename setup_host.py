@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 from pathlib import Path
+import argparse
 import os
 import platform
 import shutil
@@ -258,10 +259,42 @@ def make_venv(python, dev):
     print(f"Done. Build a GSI with: {venv_python} cli.py build <name> <firmware>")
 
 
+def build_puffpatch():
+    cargo = shutil.which("cargo")
+    if not cargo:
+        raise RuntimeError(
+            "PUFFDIFF needs Rust/Cargo. Install Rust from https://rustup.rs, "
+            "then rerun setup_host.py --puffdiff"
+        )
+    subprocess.run(
+        [
+            cargo,
+            "build",
+            "--release",
+            "--locked",
+            "--manifest-path",
+            str(ROOT / "tools/puffpatch/Cargo.toml"),
+            "--target-dir",
+            str(ROOT / "tools/puffpatch/target"),
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+
+
+
 def main():
-    if sys.argv[1:] not in ([], ["--dev"]):
-        raise RuntimeError("Usage: setup_host.py [--dev]")
-    dev = "--dev" in sys.argv[1:]
+    parser = argparse.ArgumentParser(
+        description="Install MysticGSI dependencies"
+    )
+    parser.add_argument("--dev", action="store_true")
+    parser.add_argument(
+        "--puffdiff",
+        action="store_true",
+        help="also build the PUFFDIFF helper (requires Rust/Cargo)",
+    )
+    args = parser.parse_args()
+    dev = args.dev
 
     system = platform.system()
     if system == "Darwin":
@@ -282,6 +315,8 @@ def main():
         setup_windows(dev)
     else:
         raise RuntimeError(f"Unsupported OS: {system}")
+    if args.puffdiff:
+        build_puffpatch()
 
 
 if __name__ == "__main__":

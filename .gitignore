@@ -20,6 +20,7 @@ out
 !/CONTRIBUTING.md
 !/CODE_OF_CONDUCT.md
 !/docs/porting.md
+!/docs/incremental-ota-testing.md
 
 # Python and editors
 *.pyc
@@ -27,6 +28,7 @@ __pycache__
 .venv
 venv
 .pytest_cache
+/tools/puffpatch/target/
 .DS_Store
 /.idea
 

@@ -171,6 +171,7 @@ def cmd_build(args):
     wt.debloat = not args.no_debloat
     wt.no_merge = args.no_merge
     wt.erofs_format = args.format
+    wt.base_firmware = args.base_firmware
     wt.avb_key = args.avb_key
 
     with buildlock.hold(on_busy=wait_for_lock):
@@ -327,6 +328,14 @@ def main():
     )
     build.add_argument(
         "source", help="firmware URL or path to a local archive"
+    )
+    build.add_argument(
+        "--base-firmware",
+        metavar="PATH",
+        help=(
+            "previous full firmware or a directory of raw partition .img files "
+            "for an incremental payload.bin OTA"
+        ),
     )
     build.add_argument(
         "--type",
