@@ -5,6 +5,7 @@ import re
 import tempfile
 import traceback
 import zipfile
+from pathlib import Path
 from typing import ClassVar
 
 import fsops
@@ -100,6 +101,7 @@ class RomPorter:
         self.image_partitions = ["system"]
         self.output_images = {}
         self.avb_key = None
+        self.base_firmware = None
         self.work_dir = f"{tmp_dir}/{rom_name}"
         self.cpu_warning = ""
 
@@ -214,16 +216,69 @@ class RomPorter:
 
     def _extract_firmware(self, archive_path: str) -> int:
         self.images_dir = os.path.join(self.work_dir, "images")
+        if self.base_firmware:
+            base_path = os.path.abspath(os.path.expanduser(self.base_firmware))
+            if Path(base_path).resolve().is_relative_to(Path(self.images_dir).resolve()):
+                self.log(
+                    "Previous firmware must be outside the build's images directory"
+                )
+                return -1
+            if not os.path.exists(base_path):
+                self.log(f"Previous firmware not found: {base_path}")
+                return -1
         fsops.rmrf(f"{self.images_dir}")
         os.mkdir(self.images_dir)
 
         self.image_files.clear()
-        rc = tools.extract_firmware(
-            archive_path=archive_path,
-            output_dir=self.images_dir,
-            target_partitions=RomPorter.PARTITION_NAMES,
-            logger=self.log,
-        )
+        source_images = None
+        base_dir = None
+        try:
+            if self.base_firmware:
+                source_images = {}
+                if os.path.isdir(base_path):
+                    # Caller supplied already-converted raw partition images.
+                    source_dir = base_path
+                elif os.path.isfile(base_path):
+                    base_dir = tempfile.mkdtemp(
+                        prefix="base_images_", dir=self.work_dir
+                    )
+                    self.log(
+                        "Extracting previous full firmware for incremental OTA..."
+                    )
+                    if tools.extract_firmware(
+                        archive_path=base_path,
+                        output_dir=base_dir,
+                        target_partitions=RomPorter.PARTITION_NAMES,
+                        logger=self.log,
+                    ) != 0:
+                        self.log("Could not extract previous firmware")
+                        return -1
+                    source_dir = base_dir
+                else:
+                    self.log(f"Previous firmware not found: {base_path}")
+                    return -1
+
+                for part in RomPorter.PARTITION_NAMES:
+                    image = os.path.join(source_dir, f"{part}.img")
+                    if os.path.isfile(image):
+                        source_images[part] = image
+                if not source_images:
+                    self.log(
+                        "No raw <partition>.img files found in previous firmware"
+                    )
+                    return -1
+
+            rc = tools.extract_firmware(
+                archive_path=archive_path,
+                output_dir=self.images_dir,
+                target_partitions=RomPorter.PARTITION_NAMES,
+                logger=self.log,
+                source_images=source_images,
+            )
+        finally:
+            # Never leave another full firmware's extracted images on disk.
+            if base_dir:
+                fsops.rmrf(base_dir)
         if rc != 0:
             self.log(f"Firmware extraction failed ({rc})")
             return -1

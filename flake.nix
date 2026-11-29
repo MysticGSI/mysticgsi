@@ -34,6 +34,8 @@
             gnupatch
             libarchive       # bsdtar, for RAR firmware packages
             openssl          # AVB image signing
+            cargo            # build the optional PUFFDIFF helper
+            rustc
           ];
         in
         {

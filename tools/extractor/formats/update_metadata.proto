@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Subset of AOSP system/update_engine/update_metadata.proto: only what full
+// Subset of AOSP system/update_engine/update_metadata.proto: only what
 // payload extraction reads. Field and enum numbers must match upstream.
 // Use protoc 21.0 to support the minimum protobuf runtime (4.21.0).
 // Regenerate with: protoc --python_out=. update_metadata.proto
@@ -51,6 +51,8 @@ message InstallOperation {
   optional uint64 src_length = 5;
   repeated Extent dst_extents = 6;
   optional uint64 dst_length = 7;
+  optional bytes data_sha256_hash = 8;
+  optional bytes src_sha256_hash = 9;
 }
 
 message PartitionInfo {
@@ -63,6 +65,13 @@ message PartitionUpdate {
   optional PartitionInfo old_partition_info = 6;
   optional PartitionInfo new_partition_info = 7;
   repeated InstallOperation operations = 8;
+  optional Extent hash_tree_data_extent = 10;
+  optional Extent hash_tree_extent = 11;
+  optional string hash_tree_algorithm = 12;
+  optional bytes hash_tree_salt = 13;
+  optional Extent fec_data_extent = 14;
+  optional Extent fec_extent = 15;
+  optional uint32 fec_roots = 16 [default = 2];
 }
 
 message DeltaArchiveManifest {

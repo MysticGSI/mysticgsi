@@ -27,6 +27,7 @@ __pycache__
 .venv
 venv
 .pytest_cache
+/tools/puffpatch/target/
 .DS_Store
 /.idea
 

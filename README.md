@@ -170,6 +170,17 @@ On Windows, run from the repository root:
 F2FS extraction on Windows needs a local NTFS working directory that allows
 case sensitivity. Use an up-to-date Python for Windows directory permissions.
 
+### Incremental OTAs
+
+Pass the matching previous full firmware or a directory of raw partition images:
+
+```sh
+.venv/bin/python cli.py build myrom update.zip --base-firmware previous-full-ota.zip
+```
+
+PUFFDIFF updates also need Rust/Cargo 1.83+ and `./setup_host.py --puffdiff`.
+ZUCCHINI and LZ4DIFF patches aren't supported.
+
 ### Commands
 
 ```sh
@@ -185,6 +196,7 @@ clean - Clean up all builds
 name - Name of the build
 firmware or URL - Path to the firmware or URL to download it from
 --type <type> - ROM type; default is auto (use an explicit type if detection fails)
+--base-firmware <path> - Matching previous full firmware or raw image directory
 --compress - Compress the output image into a ZIP
 --add <tag> - Add a tag to the build name
 --no-debloat - Keep the apps the patch set would otherwise remove
@@ -225,6 +237,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ```sh
 .venv/bin/ruff check .
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
 Patch files of 50 MiB or more are stored xz-compressed (`<name>.xz`) and unpacked during builds. After adding one, run `./tools/assets.py pack` and commit the `.xz` files (or `.xz.000`, `.xz.001`, ... for split archives).  
