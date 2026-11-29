@@ -170,47 +170,16 @@ On Windows, run from the repository root:
 F2FS extraction on Windows needs a local NTFS working directory that allows
 case sensitivity. Use an up-to-date Python for Windows directory permissions.
 
-### Incremental OTA payloads (experimental)
+### Incremental OTAs
 
-Incremental `payload.bin` packages require a matching previous firmware build:
+Pass the matching previous full firmware or a directory of raw partition images:
 
 ```sh
 .venv/bin/python cli.py build myrom update.zip --base-firmware previous-full-ota.zip
 ```
 
-You can also pass a directory containing already-extracted **raw, unsparsed**
-`system.img`, `product.img`, etc. The extractor checks the previous image's
-manifest-declared byte range against `old_partition_info`. Extra bytes after
-that range are ignored, as with a padded raw partition dump. Source extents
-cannot read past the declared range. Operation data/source hashes and the final
-`new_partition_info` size and SHA-256 are checked when supplied by the manifest.
-A mismatch aborts extraction; a failed partition does not replace its output.
-
-Supported incremental operations: `SOURCE_COPY`, `SOURCE_BSDIFF`,
-`BROTLI_BSDIFF`, and `PUFFDIFF` (BSDIFF-based PUF1), plus the normal
-full-replacement, zero and discard operations. Separate salted verity hash
-trees and interleaved Reed-Solomon FEC are regenerated before checking the
-target partition hash. All 28 partitions in the tested Nothing OS 1.1.6 → 1.1.7
-update match the independent full target OTA.
-
-PUFFDIFF uses a small native helper. With Rust/Cargo 1.83+ installed, build it
-once from the repository root:
-
-```sh
-cargo build --release --locked --manifest-path tools/puffpatch/Cargo.toml
-```
-
-Alternatively, `./setup_host.py --dev --puffdiff` installs the usual host/Python
-dependencies and builds the helper. Runtime lookup also accepts `PUFFPATCH`
-as an executable path or `mystic-puffpatch` on PATH. Verity/FEC and the other
-operations use Python and do not require this helper.
-
-`ZUCCHINI`, ZUCCHINI-backed PUF1 patches, and `LZ4DIFF_*` are **not** implemented
-and produce an explicit error. Every partition needed for a GSI must use
-supported features.
-The prior firmware must match exactly: the nearest version is not sufficient.
-BSDIFF/PUFFDIFF operations buffer their source, patch streams, and result;
-very large operations can require substantial RAM.
+PUFFDIFF updates also need Rust/Cargo 1.83+ and `./setup_host.py --puffdiff`.
+ZUCCHINI and LZ4DIFF patches aren't supported.
 
 ### Commands
 
