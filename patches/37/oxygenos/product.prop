@@ -1,7 +1,8 @@
-# Proper 60Hz VSync phase offsets so app work duration stays under 16.67ms
-ro.surface_flinger.vsync_event_phase_offset_ns=2000000
-ro.surface_flinger.vsync_sf_event_phase_offset_ns=1000000
-debug.sf.early_phase_offset_ns=1000000
-debug.sf.early_app_phase_offset_ns=2000000
-debug.sf.early_gl_phase_offset_ns=1000000
-debug.sf.early_gl_app_phase_offset_ns=2000000
+# Single-frame 60Hz SurfaceFlinger work durations (keeps app duration at 16.6ms)
+debug.sf.use_phase_offsets_as_durations=1
+debug.sf.late.sf.duration=10500000
+debug.sf.late.app.duration=16600000
+debug.sf.early.sf.duration=13500000
+debug.sf.early.app.duration=16600000
+debug.sf.earlyGl.sf.duration=13500000
+debug.sf.earlyGl.app.duration=16600000

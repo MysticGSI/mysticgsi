@@ -62,7 +62,12 @@ _STRIP_PROP_PREFIXES = (
     "ro.oplus.haptic.lra_",
     "debug.stagefright.ccodec=",
     "ro.audio.spatializer_enabled=",
+    "ro.audio.spatializer_type=",
+    "ro.audio.ihaladaptervendorextension_enabled=",
+    "ro.oplus.audio.effect.type=",
     "ro.oplus.audio.effect.speaker_geq=",
+    "ro.oplus.audio.product.para=",
+    "ro.oplus.audio.holo_audio_version=",
     "ro.oplus.audio.support.stepless_volume=",
     "ro.oplus.audio.aidl_volume=",
     "audio.offload.video=",
@@ -189,16 +194,27 @@ def _strip_conflicting_props(prop_path: str) -> None:
 
 def _clean_stock_system_props(ctx: PatchContext) -> None:
     system_prop = ctx.partition_prop("system")
-    if not system_prop or not os.path.isfile(system_prop.path):
-        return
-    bad_stock_lines = (
-        r"^persist\.sys\.force_sw_gles=1$",
-        r"^dalvik\.vm\.heapsize=36m$",
-        r"^ro\.sf\.lcd_density=560$",
-        r"^debug\.stagefright\.ccodec=1$",
-    )
-    for pat in bad_stock_lines:
-        fsops.drop_lines(system_prop.path, pat)
+    if system_prop and os.path.isfile(system_prop.path):
+        bad_stock_lines = (
+            r"^persist\.sys\.force_sw_gles=1$",
+            r"^dalvik\.vm\.heapsize=36m$",
+            r"^ro\.sf\.lcd_density=560$",
+            r"^debug\.stagefright\.ccodec=1$",
+        )
+        for pat in bad_stock_lines:
+            fsops.drop_lines(system_prop.path, pat)
+
+    system_ext_prop = ctx.partition_prop("system_ext")
+    if system_ext_prop and os.path.isfile(system_ext_prop.path):
+        fsops.set_props(
+            system_ext_prop.path,
+            "ro.audio.ihaladaptervendorextension_enabled",
+            "false",
+        )
+
+    product_prop = ctx.partition_prop("product")
+    if product_prop and os.path.isfile(product_prop.path):
+        fsops.set_props(product_prop.path, "audio.offload.video", "false")
 
 
 def _find_smali(root: str, suffix: str) -> str | None:
