@@ -79,11 +79,53 @@ if getprop ro.vendor.build.fingerprint | grep -qiE '^samsung'; then
     mount -o bind /system/phh/empty /vendor/overlay
 fi
 
-# Xiaomi Mi A3 (laurel_sprout) runtime overrides
+# Xiaomi Mi A3 (laurel_sprout) device-specific overrides (60Hz / Adreno 610 / SM6125)
 if [ "$(getprop ro.product.vendor.device)" = "laurel_sprout" ]; then
-    setprop debug.sf.disable_client_composition_cache 0
-    setprop persist.sys.force_sw_gles 0
-    setprop persist.oplus.display.vrr 0
-    setprop persist.sys.unirender.composeuni.enable 0
-    setprop persist.sys.altair.composeuni.enable 0
+    # Hardware GLES / SkiaGL rendering and Codec2 HW decoder selection
+    resetprop_phh debug.hwui.renderer skiagl
+    resetprop_phh debug.renderengine.backend skiaglthreaded
+    resetprop_phh debug.stagefright.ccodec 4
+
+    # 60Hz SurfaceFlinger work durations (clear legacy phase offsets first so
+    # SurfaceFlinger validateSysprops does not abort)
+    resetprop_phh --delete ro.surface_flinger.vsync_event_phase_offset_ns || true
+    resetprop_phh --delete ro.surface_flinger.vsync_sf_event_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.early_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.early_gl_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.early_app_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.early_gl_app_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.high_fps_late_app_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.high_fps_late_sf_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.high_fps_early_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.high_fps_early_gl_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.high_fps_early_app_phase_offset_ns || true
+    resetprop_phh --delete debug.sf.high_fps_early_gl_app_phase_offset_ns || true
+    resetprop_phh debug.sf.use_phase_offsets_as_durations 1
+    resetprop_phh debug.sf.late.sf.duration 10500000
+    resetprop_phh debug.sf.late.app.duration 16600000
+    resetprop_phh debug.sf.early.sf.duration 13500000
+    resetprop_phh debug.sf.early.app.duration 16600000
+    resetprop_phh debug.sf.earlyGl.sf.duration 13500000
+    resetprop_phh debug.sf.earlyGl.app.duration 16600000
+
+    # Keep HWC DEVICE composition and disable unsupported VRR/HDR/SF blur
+    resetprop_phh ro.surface_flinger.supports_background_blur 0
+    resetprop_phh persist.renderengine.shader_disk_cache 1
+    resetprop_phh ro.launcher.blur.appLaunch 0
+    resetprop_phh debug.sf.oplus_display_trace.enable 0
+    resetprop_phh debug.sf.disable_client_composition_cache 0
+    resetprop_phh persist.oplus.display.vrr 0
+    resetprop_phh persist.oplus.display.vrr.adfr 0
+    resetprop_phh persist.oplus.display.vrr.pdfr 0
+    resetprop_phh persist.sys.feature.localhdr_version 0
+    resetprop_phh persist.sys.feature.uhdr.support false
+    resetprop_phh persist.sys.feature.dolby_vision 0
+    resetprop_phh persist.sys.feature.dolby_vision_app 0
+    resetprop_phh persist.sys.feature.hdr_vision_app 0
+    resetprop_phh vendor.display.force_tonemapping 0
+
+    # Mono speaker / audio offload compatibility
+    resetprop_phh ro.audio.spatializer_enabled false
+    resetprop_phh ro.oplus.audio.effect.speaker_geq false
+    resetprop_phh audio.offload.video false
 fi

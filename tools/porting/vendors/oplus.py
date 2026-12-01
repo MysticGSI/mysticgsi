@@ -35,20 +35,8 @@ _DISABLE_FEATURES_BY_FILE = {
     "etc/permissions/oplus.product.feature_multimedia_unique.xml": (
         "oplus.software.audio.haptic_channel_support",
         "oplus.software.haptic_vibrator_v1.support",
-        "oplus.software.audio.dualspk_support",
-        "oplus.software.spatializer_speaker",
-        "oplus.software.display.resolution_switch_support",
-        "oplus.software.app_resolution_switch",
-        "oplus.software.display.dynamic_fps_switch",
-        "oplus.software.display.refreshrate_default_smart",
-        "oplus.software.display.multi_device_decrease_refresh_rate",
-        "oplus.software.display.adfr",
         "oplus.software.video.sr_support",
         "oplus.software.video.osie_support",
-    ),
-    "etc/extension/com.oplus.oplus-feature.xml": (
-        "oplus.software.display.adfr_v32_lp",
-        "oplus.software.performance.app_extreme_high_refresh",
     ),
 }
 
@@ -56,16 +44,6 @@ _DISABLE_STD_FEATURES_BY_FILE = {
     "etc/permissions/oplus.product.feature_video_unique.xml": (
         "oplus.software.video.sr_support",
         "oplus.software.video.osie_support",
-        "oplus.video.hdr10_support",
-        "oplus.video.hdr10plus_support",
-    ),
-}
-
-_DISABLE_APP_FEATURES_BY_FILE = {
-    "etc/extension/com.oplus.app-features.xml": (
-        "com.android.settings.resolution_auto",
-        "com.oplus.wallpapers.livephoto_wallpaper_support_4k",
-        "com.oplus.wallpapers.livephoto_wallpaper_support_hdr",
     ),
 }
 
@@ -81,28 +59,15 @@ _STRIP_PROP_PREFIXES = (
     "ro.oplus.sys.unirender.composeuni.enable=",
     "persist.sys.unirender.composeuni.enable=",
     "persist.sys.altair.composeuni.enable=",
-    "ro.surface_flinger.supports_background_blur=",
-    "persist.oplus.display.vrr",
-    "persist.oplus.display.ogfr.exclusive=",
     "ro.display.underscreen.lightsensor.",
-    "persist.sys.feature.localhdr_version=",
-    "persist.sys.feature.uhdr.support=",
-    "persist.sys.feature.dolby_vision",
-    "persist.sys.feature.hdr_vision_app=",
-    "vendor.display.force_tonemapping=",
-    "debug.sf.oplus_display_trace.enable=",
     "ro.oplus.haptic.lra_",
-    "debug.stagefright.ccodec=",
-    "ro.audio.spatializer_enabled=",
     "ro.audio.spatializer_type=",
     "ro.audio.ihaladaptervendorextension_enabled=",
     "ro.oplus.audio.effect.type=",
-    "ro.oplus.audio.effect.speaker_geq=",
     "ro.oplus.audio.product.para=",
     "ro.oplus.audio.holo_audio_version=",
     "ro.oplus.audio.support.stepless_volume=",
     "ro.oplus.audio.aidl_volume=",
-    "audio.offload.video=",
 )
 
 _COLOR_MODE_THROW_RE = re.compile(
@@ -280,31 +245,12 @@ def _clean_op15_overlays_and_features(ctx: PatchContext) -> None:
             pattern = rf'<feature name="{re.escape(feat)}"\s*/>'
             fsops.sub_lines(xml_path, pattern, f"<!-- disabled: {feat} -->")
 
-    for rel_path, features in _DISABLE_APP_FEATURES_BY_FILE.items():
-        xml_path = os.path.join(my_product, rel_path)
-        if not os.path.isfile(xml_path):
-            continue
-        for feat in features:
-            pattern = rf'<app_feature name="{re.escape(feat)}"[^/]*/>'
-            fsops.sub_lines(xml_path, pattern, f"<!-- disabled: {feat} -->")
-
     uni_xml = os.path.join(my_product, "etc", "sys_global_uni_render_list.xml")
     if os.path.isfile(uni_xml):
         fsops.sub_lines(
             uni_xml, r'<func_switch value="1"\s*/>', '<func_switch value="0"/>'
         )
         fsops.sub_lines(uni_xml, r'enable="1"', 'enable="0"')
-
-    disp_cfg = os.path.join(
-        my_product, "vendor", "etc", "multimedia_display_feature_config.xml"
-    )
-    if os.path.isfile(disp_cfg):
-        for feat in ("LocalHdr", "GameEdr", "HdrGeneric"):
-            fsops.sub_lines(
-                disp_cfg,
-                rf'<feature name="{feat}" enable="1">',
-                f'<feature name="{feat}" enable="0">',
-            )
 
 
 def _strip_conflicting_props(prop_path: str) -> None:
@@ -321,7 +267,6 @@ def _clean_stock_system_props(ctx: PatchContext) -> None:
             r"^persist\.sys\.force_sw_gles=1$",
             r"^dalvik\.vm\.heapsize=36m$",
             r"^ro\.sf\.lcd_density=560$",
-            r"^debug\.stagefright\.ccodec=1$",
         )
         for pat in bad_stock_lines:
             fsops.drop_lines(system_prop.path, pat)
@@ -333,13 +278,6 @@ def _clean_stock_system_props(ctx: PatchContext) -> None:
             "ro.audio.ihaladaptervendorextension_enabled",
             "false",
         )
-
-    product_prop = ctx.partition_prop("product")
-    if product_prop and os.path.isfile(product_prop.path):
-        fsops.set_props(product_prop.path, "audio.offload.video", "false")
-        # SurfaceFlinger validateSysprops() aborts if any legacy phase_offset_ns
-        # prop coexists with debug.sf.use_phase_offsets_as_durations=1.
-        fsops.drop_lines(product_prop.path, r"phase_offset_ns=")
 
 
 def _find_smali(root: str, suffix: str) -> str | None:

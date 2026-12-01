@@ -1,4 +1,4 @@
-# OxygenOS 17 (OnePlus 15 / CPH2747) GSI system defaults
+# OxygenOS 17 (OnePlus 15 / CPH2747) universal GSI system defaults
 
 # Prevent system_server OutOfMemoryError on 36m stock fallback heap
 dalvik.vm.heapstartsize=16m
@@ -8,47 +8,23 @@ dalvik.vm.heaptargetutilization=0.75
 dalvik.vm.heapminfree=8m
 dalvik.vm.heapmaxfree=32m
 
-# Enable hardware GLES / SkiaGL rendering instead of bringup software GLES
+# Override stock bringup software GLES flag
 persist.sys.force_sw_gles=0
-debug.hwui.renderer=skiagl
-debug.renderengine.backend=skiaglthreaded
 
-# Ensure 64-bit mediaserver runs when vendor sets ro.zygote=zygote64_32
+# Ensure 64-bit mediaserver runs when target vendor sets ro.zygote=zygote64_32
 ro.mediaserver.64b.enable=true
 
-# Expose vendor Codec2 hardware video decoders
-debug.stagefright.ccodec=4
-
-# Disable OnePlus 15-specific UniRender, SF Kawase blur, 165Hz VRR, HDR, and
-# 20Hz underscreen light-sensor screenshot polling on generic GSI hardware so
-# SurfaceFlinger stays on hardware HWC DEVICE composition at 60Hz.
+# Disable OnePlus-proprietary UniRender/Altair composition and underscreen
+# light-sensor screenshot polling that require absent OnePlus vendor HALs
 ro.oplus.sys.unirender.composeuni.enable=0
 persist.sys.unirender.composeuni.enable=0
 persist.sys.altair.composeuni.enable=0
-ro.surface_flinger.supports_background_blur=0
-persist.renderengine.shader_disk_cache=1
-ro.launcher.blur.appLaunch=0
-persist.oplus.display.vrr=0
-persist.oplus.display.vrr.adfr=0
-persist.oplus.display.vrr.pdfr=0
 ro.display.underscreen.lightsensor.support=0
 ro.display.underscreen.lightsensor.screenshot.period=0
-persist.sys.feature.localhdr_version=0
-persist.sys.feature.uhdr.support=false
-persist.sys.feature.dolby_vision=0
-persist.sys.feature.dolby_vision_app=0
-persist.sys.feature.hdr_vision_app=0
-vendor.display.force_tonemapping=0
-debug.sf.oplus_display_trace.enable=0
-debug.sf.disable_client_composition_cache=0
 
-# Prevent Oplus codec/audio UX boost from blocking on absent Oplus Perf HAL
+# Prevent Oplus codec/audio UX boost and volume HAL hooks from stalling on
+# absent OnePlus vendor HALs
 ro.boostcodecallocate.enable=0
 ro.audio.setux.disable=true
-
-# Standard Android volume scaling and audio routing
-ro.audio.spatializer_enabled=false
-ro.oplus.audio.effect.speaker_geq=false
 ro.oplus.audio.support.stepless_volume=false
 ro.oplus.audio.aidl_volume=false
-audio.offload.video=false
