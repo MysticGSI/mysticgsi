@@ -19,12 +19,14 @@ ro.mediaserver.64b.enable=true
 # Expose vendor Codec2 hardware video decoders
 debug.stagefright.ccodec=4
 
-# Disable OnePlus 15-specific UniRender, blur, 165Hz VRR, HDR, and 20Hz
-# underscreen light-sensor screenshot polling on generic GSI hardware
+# Disable OnePlus 15-specific UniRender, SF Kawase blur, 165Hz VRR, HDR, and
+# 20Hz underscreen light-sensor screenshot polling on generic GSI hardware so
+# SurfaceFlinger stays on hardware HWC DEVICE composition at 60Hz.
 ro.oplus.sys.unirender.composeuni.enable=0
 persist.sys.unirender.composeuni.enable=0
 persist.sys.altair.composeuni.enable=0
 ro.surface_flinger.supports_background_blur=0
+persist.renderengine.shader_disk_cache=1
 ro.launcher.blur.appLaunch=0
 persist.oplus.display.vrr=0
 persist.oplus.display.vrr.adfr=0
@@ -39,6 +41,10 @@ persist.sys.feature.hdr_vision_app=0
 vendor.display.force_tonemapping=0
 debug.sf.oplus_display_trace.enable=0
 debug.sf.disable_client_composition_cache=0
+
+# Prevent Oplus codec/audio UX boost from blocking on absent Oplus Perf HAL
+ro.boostcodecallocate.enable=0
+ro.audio.setux.disable=true
 
 # Standard Android volume scaling and audio routing
 ro.audio.spatializer_enabled=false

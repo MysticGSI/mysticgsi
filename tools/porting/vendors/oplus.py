@@ -3,7 +3,7 @@ import re
 
 import fsops
 
-from ..binary import hexpatch
+from ..binary import hexpatch, patch_elf_symbol
 from ..context import PatchContext
 from ..framework import edit_framework
 
@@ -35,12 +35,44 @@ _DISABLE_FEATURES_BY_FILE = {
     "etc/permissions/oplus.product.feature_multimedia_unique.xml": (
         "oplus.software.audio.haptic_channel_support",
         "oplus.software.haptic_vibrator_v1.support",
+        "oplus.software.audio.dualspk_support",
+        "oplus.software.spatializer_speaker",
+        "oplus.software.display.resolution_switch_support",
+        "oplus.software.app_resolution_switch",
+        "oplus.software.display.dynamic_fps_switch",
+        "oplus.software.display.refreshrate_default_smart",
+        "oplus.software.display.multi_device_decrease_refresh_rate",
+        "oplus.software.display.adfr",
+        "oplus.software.video.sr_support",
+        "oplus.software.video.osie_support",
     ),
     "etc/extension/com.oplus.oplus-feature.xml": (
         "oplus.software.display.adfr_v32_lp",
         "oplus.software.performance.app_extreme_high_refresh",
     ),
 }
+
+_DISABLE_STD_FEATURES_BY_FILE = {
+    "etc/permissions/oplus.product.feature_video_unique.xml": (
+        "oplus.software.video.sr_support",
+        "oplus.software.video.osie_support",
+        "oplus.video.hdr10_support",
+        "oplus.video.hdr10plus_support",
+    ),
+}
+
+_DISABLE_APP_FEATURES_BY_FILE = {
+    "etc/extension/com.oplus.app-features.xml": (
+        "com.android.settings.resolution_auto",
+        "com.oplus.wallpapers.livephoto_wallpaper_support_4k",
+        "com.oplus.wallpapers.livephoto_wallpaper_support_hdr",
+    ),
+}
+
+_OPLUS_PERF_INIT_HAL_SYM = (
+    "_ZN6vendor5oplus8hardware11performance"
+    "26OplusPerformanceController7initHalEv"
+)
 
 _STRIP_PROP_PREFIXES = (
     "persist.sys.force_sw_gles=",
@@ -167,6 +199,62 @@ def _ensure_zygote_and_mediaserver(ctx: PatchContext) -> None:
         fsops.symlink("/system/bin/mediaserver64", ms)
 
 
+def _patch_oplus_performance_hal(ctx: PatchContext) -> None:
+    # OplusPerformanceController::initHal() calls blocking
+    # AServiceManager_getService("vendor.oplus.hardware.performance.IPerformance/default")
+    # without caching failure, stalling mediaserver/audioserver/livepicker by
+    # 5-15s on every ringtone, audio track, or video codec start on non-Oplus
+    # vendors. Patch initHal() to immediately return false (mov w0, #0; ret).
+    system = ctx.system_root()
+    targets = [
+        os.path.join(system, "lib64", "liboplusvideoboostservice.so"),
+        os.path.join(system, "lib64", "oplus_performance_shared.so"),
+    ]
+    system_ext = ctx.partition_dirs.get("system_ext")
+    if system_ext:
+        targets.append(
+            os.path.join(system_ext, "lib64", "libaudioclientextimpl.so")
+        )
+    for path in targets:
+        patch_elf_symbol(ctx, path, _OPLUS_PERF_INIT_HAL_SYM, "00008052C0035FD6")
+
+
+def _clean_multimedia_daemon_list(ctx: PatchContext) -> None:
+    system_ext = ctx.partition_dirs.get("system_ext")
+    if not system_ext:
+        return
+    xml_path = os.path.join(system_ext, "etc", "Multimedia_Daemon_List.xml")
+    if not os.path.isfile(xml_path):
+        return
+    with open(xml_path, "r") as f:
+        text = f.read()
+    text = re.sub(
+        r"(<name>vendor\.media\.vpp\.(?:sr|osie)\.internal\.enable</name>\s*"
+        r"<attribute>)1(</attribute>)",
+        r"\g<1>0\g<2>",
+        text,
+    )
+    text = re.sub(
+        r"(<name>audioBoostEnable</name>\s*<attribute>)true(</attribute>)",
+        r"\g<1>false\g<2>",
+        text,
+    )
+    text = re.sub(
+        r"<mediaserver-boost>.*?</mediaserver-boost>",
+        "<mediaserver-boost>\n    </mediaserver-boost>",
+        text,
+        flags=re.S,
+    )
+    text = re.sub(
+        r"<media-sched-boost>.*?</media-sched-boost>",
+        "<media-sched-boost>\n    </media-sched-boost>",
+        text,
+        flags=re.S,
+    )
+    with open(xml_path, "w") as f:
+        f.write(text)
+
+
 def _clean_op15_overlays_and_features(ctx: PatchContext) -> None:
     my_product = ctx.partition_dirs.get("my_product")
     if not my_product:
@@ -183,6 +271,40 @@ def _clean_op15_overlays_and_features(ctx: PatchContext) -> None:
         for feat in features:
             pattern = rf'<oplus-feature name="{re.escape(feat)}"\s*/>'
             fsops.sub_lines(xml_path, pattern, f"<!-- disabled: {feat} -->")
+
+    for rel_path, features in _DISABLE_STD_FEATURES_BY_FILE.items():
+        xml_path = os.path.join(my_product, rel_path)
+        if not os.path.isfile(xml_path):
+            continue
+        for feat in features:
+            pattern = rf'<feature name="{re.escape(feat)}"\s*/>'
+            fsops.sub_lines(xml_path, pattern, f"<!-- disabled: {feat} -->")
+
+    for rel_path, features in _DISABLE_APP_FEATURES_BY_FILE.items():
+        xml_path = os.path.join(my_product, rel_path)
+        if not os.path.isfile(xml_path):
+            continue
+        for feat in features:
+            pattern = rf'<app_feature name="{re.escape(feat)}"[^/]*/>'
+            fsops.sub_lines(xml_path, pattern, f"<!-- disabled: {feat} -->")
+
+    uni_xml = os.path.join(my_product, "etc", "sys_global_uni_render_list.xml")
+    if os.path.isfile(uni_xml):
+        fsops.sub_lines(
+            uni_xml, r'<func_switch value="1"\s*/>', '<func_switch value="0"/>'
+        )
+        fsops.sub_lines(uni_xml, r'enable="1"', 'enable="0"')
+
+    disp_cfg = os.path.join(
+        my_product, "vendor", "etc", "multimedia_display_feature_config.xml"
+    )
+    if os.path.isfile(disp_cfg):
+        for feat in ("LocalHdr", "GameEdr", "HdrGeneric"):
+            fsops.sub_lines(
+                disp_cfg,
+                rf'<feature name="{feat}" enable="1">',
+                f'<feature name="{feat}" enable="0">',
+            )
 
 
 def _strip_conflicting_props(prop_path: str) -> None:
@@ -215,6 +337,9 @@ def _clean_stock_system_props(ctx: PatchContext) -> None:
     product_prop = ctx.partition_prop("product")
     if product_prop and os.path.isfile(product_prop.path):
         fsops.set_props(product_prop.path, "audio.offload.video", "false")
+        # SurfaceFlinger validateSysprops() aborts if any legacy phase_offset_ns
+        # prop coexists with debug.sf.use_phase_offsets_as_durations=1.
+        fsops.drop_lines(product_prop.path, r"phase_offset_ns=")
 
 
 def _find_smali(root: str, suffix: str) -> str | None:
@@ -496,6 +621,8 @@ def after_rom_patches(ctx: PatchContext) -> None:
 
     _patch_surfaceflinger_hwc(ctx)
     _patch_inputflinger_powerkey(ctx)
+    _patch_oplus_performance_hal(ctx)
     _ensure_zygote_and_mediaserver(ctx)
+    _clean_multimedia_daemon_list(ctx)
     _clean_op15_overlays_and_features(ctx)
     _clean_stock_system_props(ctx)
