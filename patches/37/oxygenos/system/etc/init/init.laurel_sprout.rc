@@ -1,0 +1,25 @@
+# Xiaomi Mi A3 (laurel_sprout / SM6125 / Adreno 610) device-specific tuning.
+# Strictly gated on ro.product.vendor.device=laurel_sprout so other GSI targets
+# are completely unaffected.
+
+on post-fs && property:ro.product.vendor.device=laurel_sprout
+    mount none /system/etc/powerhint_laurel_sprout.json /vendor/etc/powerhint.json bind
+
+on property:sys.boot_completed=1 && property:ro.product.vendor.device=laurel_sprout
+    # Unlock Adreno 610 950 MHz peak, 600 MHz active floor, unified bus scaling
+    write /sys/class/kgsl/kgsl-3d0/devfreq/max_freq 950000000
+    write /sys/class/kgsl/kgsl-3d0/devfreq/min_freq 600000000
+    write /sys/class/kgsl/kgsl-3d0/default_pwrlevel 4
+    write /sys/class/kgsl/kgsl-3d0/bus_split 0
+
+    # Responsive SM6125 schedutil ramp for 60fps UI and video decode
+    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/up_rate_limit_us 0
+    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 20000
+    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/hispeed_freq 1612800
+    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/hispeed_load 70
+    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/pl 1
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/up_rate_limit_us 0
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 40000
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/hispeed_freq 1804800
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/hispeed_load 60
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/pl 1

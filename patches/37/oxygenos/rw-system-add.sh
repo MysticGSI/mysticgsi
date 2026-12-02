@@ -79,6 +79,22 @@ if getprop ro.vendor.build.fingerprint | grep -qiE '^samsung'; then
     mount -o bind /system/phh/empty /vendor/overlay
 fi
 
+# Prevent Settings -> About device crash when ro.product.cpuinfo is unset
+# (OplusDeviceInfoUtils.getCpuName returns null and trips Kotlin non-null check
+# in DeviceProcessorConfig.getProcessorName)
+if [ -z "$(getprop ro.product.cpuinfo)" ] && [ -z "$(getprop ro.product.oplus.cpuinfo)" ]; then
+    soc_model="$(getprop ro.soc.model)"
+    [ -z "$soc_model" ] && soc_model="$(getprop ro.board.platform)"
+    [ -z "$soc_model" ] && soc_model="$(getprop ro.hardware)"
+    [ -n "$soc_model" ] && resetprop_phh ro.product.cpuinfo "$soc_model"
+fi
+
+# Enable weather-based Flux wallpaper appearances (e.g. Sublime Grandeur) on
+# GSI targets with ro.product.first_api_level < 36 without altering first_api_level
+if [ -z "$(getprop ro.separate.soft)" ]; then
+    resetprop_phh ro.separate.soft 24924
+fi
+
 # Xiaomi Mi A3 (laurel_sprout) device-specific overrides (60Hz / Adreno 610 / SM6125)
 if [ "$(getprop ro.product.vendor.device)" = "laurel_sprout" ]; then
     # Hardware GLES / SkiaGL rendering and Codec2 HW decoder selection
@@ -110,6 +126,7 @@ if [ "$(getprop ro.product.vendor.device)" = "laurel_sprout" ]; then
 
     # Keep HWC DEVICE composition and disable unsupported VRR/HDR/SF blur
     resetprop_phh ro.surface_flinger.supports_background_blur 0
+    resetprop_phh sys.unirender.composeuni.boot 0
     resetprop_phh persist.renderengine.shader_disk_cache 1
     resetprop_phh ro.launcher.blur.appLaunch 0
     resetprop_phh debug.sf.oplus_display_trace.enable 0
