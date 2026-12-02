@@ -97,10 +97,19 @@ fi
 
 # Xiaomi Mi A3 (laurel_sprout) device-specific overrides (60Hz / Adreno 610 / SM6125)
 if [ "$(getprop ro.product.vendor.device)" = "laurel_sprout" ]; then
-    # Hardware GLES / SkiaGL rendering and Codec2 HW decoder selection
+    # Hardware GLES / SkiaGL rendering, ADPF hint sessions, and Codec2 HW decoder acceleration
+    resetprop_phh debug.egl.hw 1
+    resetprop_phh debug.sf.hw 1
     resetprop_phh debug.hwui.renderer skiagl
+    resetprop_phh debug.hwui.use_buffer_age true
+    resetprop_phh debug.hwui.use_hint_manager true
     resetprop_phh debug.renderengine.backend skiaglthreaded
+    resetprop_phh vendor.gfx.perf_hint CL_PERF_HINT_HIGH_QCOM
+    resetprop_phh ro.hwui.texture_cache_size 96
+    resetprop_phh ro.hwui.layer_cache_size 64
+    resetprop_phh ro.hwui.r_buffer_cache_size 12
     resetprop_phh debug.stagefright.ccodec 4
+    resetprop_phh ro.boostcodecallocate.enable 1
 
     # 60Hz SurfaceFlinger work durations (clear legacy phase offsets first so
     # SurfaceFlinger validateSysprops does not abort)
@@ -123,9 +132,12 @@ if [ "$(getprop ro.product.vendor.device)" = "laurel_sprout" ]; then
     resetprop_phh debug.sf.early.app.duration 16600000
     resetprop_phh debug.sf.earlyGl.sf.duration 13500000
     resetprop_phh debug.sf.earlyGl.app.duration 16600000
+    resetprop_phh debug.sf.enable_gl_backpressure 0
+    resetprop_phh debug.sf.disable_backpressure 1
 
-    # Keep HWC DEVICE composition and disable unsupported VRR/HDR/SF blur
+    # Keep HWC DEVICE composition, cap concurrent BlurService windows, and disable unsupported VRR/HDR/SF blur
     resetprop_phh ro.surface_flinger.supports_background_blur 0
+    resetprop_phh persist.sys.oplus.blur.max_active_windows 1
     resetprop_phh sys.unirender.composeuni.boot 0
     resetprop_phh persist.renderengine.shader_disk_cache 1
     resetprop_phh ro.launcher.blur.appLaunch 0

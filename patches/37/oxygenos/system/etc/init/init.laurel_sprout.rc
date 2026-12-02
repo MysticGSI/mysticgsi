@@ -15,20 +15,45 @@ on post-fs-data && property:ro.product.vendor.device=laurel_sprout
     mount none /system/lib64/libservice-connectivity_laurel.so /apex/com.android.tethering/lib64/libservice-connectivity.so bind
 
 on property:sys.boot_completed=1 && property:ro.product.vendor.device=laurel_sprout
-    # Unlock Adreno 610 950 MHz peak, 600 MHz active floor, unified bus scaling
+    # Unlock Adreno 610 950 MHz peak, 600 MHz active floor, 745 MHz wake default,
+    # disable inter-frame tz throttling (hw thermal limits stay active), unified bus
     write /sys/class/kgsl/kgsl-3d0/devfreq/max_freq 950000000
     write /sys/class/kgsl/kgsl-3d0/devfreq/min_freq 600000000
-    write /sys/class/kgsl/kgsl-3d0/default_pwrlevel 4
+    write /sys/class/kgsl/kgsl-3d0/default_pwrlevel 3
+    write /sys/class/kgsl/kgsl-3d0/throttling 0
+    write /sys/class/kgsl/kgsl-3d0/idle_timer 500
     write /sys/class/kgsl/kgsl-3d0/bus_split 0
+    write /sys/class/devfreq/soc:qcom,gpubw/min_freq 5195
 
-    # Responsive SM6125 schedutil ramp for 60fps UI and video decode
+    # Unlock all 4 big Kryo 260 Gold cores (cpu4-7) for foreground wallpaper/video/codec
+    # services (stock foreground cpuset 0-2,5-7 excluded cpu3 and big core cpu4)
+    write /dev/cpuset/foreground/cpus 0-7
+    write /dev/cpuset/h-background/cpus 0-7
+
+    # Prioritize UI, SystemUI, wallpaper/effects, and media codecs over background work
+    write /dev/cpuctl/top-app/cpu.shares 4096
+    write /dev/cpuctl/systemui/cpu.shares 4096
+    write /dev/cpuctl/foreground/cpu.shares 2048
+    write /dev/cpuctl/multimedia/cpu.shares 2048
+    write /dev/cpuctl/display/cpu.shares 2048
+    write /dev/cpuctl/background/cpu.shares 512
+    write /dev/cpuctl/system-background/cpu.shares 512
+
+    # Lower WALT up/down migration thresholds so render/video/wallpaper threads move
+    # onto big cores promptly (write downmigrate before upmigrate per kernel constraint)
+    write /proc/sys/kernel/sched_downmigrate 35
+    write /proc/sys/kernel/sched_upmigrate 50
+    write /proc/sys/kernel/sched_group_downmigrate 50
+    write /proc/sys/kernel/sched_group_upmigrate 65
+
+    # Responsive SM6125 schedutil ramp for 60fps lockscreen effects and video decode
     write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/up_rate_limit_us 0
-    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 20000
+    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/down_rate_limit_us 40000
     write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/hispeed_freq 1612800
-    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/hispeed_load 70
+    write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/hispeed_load 65
     write /sys/devices/system/cpu/cpu0/cpufreq/schedutil/pl 1
     write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/up_rate_limit_us 0
-    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 40000
-    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/hispeed_freq 1804800
-    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/hispeed_load 60
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/down_rate_limit_us 80000
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/hispeed_freq 2016000
+    write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/hispeed_load 50
     write /sys/devices/system/cpu/cpu4/cpufreq/schedutil/pl 1
