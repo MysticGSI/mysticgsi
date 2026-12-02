@@ -1,9 +1,30 @@
-# Xiaomi Mi A3 (laurel_sprout / SM6125 / Adreno 610) device-specific tuning.
-# Strictly gated on ro.product.vendor.device=laurel_sprout so other GSI targets
-# are completely unaffected.
+# Xiaomi Mi A3 (laurel_sprout / SM6125 / Adreno 610 / kernel 4.14) device-specific
+# fixes and tuning. Strictly gated on ro.product.vendor.device=laurel_sprout so
+# other GSI targets are completely unaffected.
 
 on post-fs && property:ro.product.vendor.device=laurel_sprout
     mount none /system/etc/powerhint_laurel_sprout.json /vendor/etc/powerhint.json bind
+
+on post-fs-data && property:ro.product.vendor.device=laurel_sprout
+    # Bind-mount kernel 4.14-compatible tethering BPF binaries before
+    # trigger load-bpf-programs runs; once bpf.progs_loaded=1 is set, stock
+    # bpfloader exits 0 cleanly without triggering reboot_on_failure.
+    mount none /system/bin/netbpfload_laurel /apex/com.android.tethering/bin/netbpfload bind
+    mount none /system/lib64/libnetd_updatable_laurel.so /apex/com.android.tethering/lib64/libnetd_updatable.so bind
+    mount none /system/lib64/libservice-connectivity_laurel.so /apex/com.android.tethering/lib64/libservice-connectivity.so bind
+    write /proc/sys/kernel/kptr_restrict 1
+    exec_start bpfloader_laurel
+    setprop bpf.progs_loaded 1
+    write /proc/sys/kernel/kptr_restrict 2
+
+service bpfloader_laurel /apex/com.android.tethering/bin/netbpfload
+    disabled
+    capabilities CHOWN SYS_ADMIN NET_ADMIN SYSLOG
+    group root graphics network_stack net_admin net_bw_acct net_bw_stats net_raw system
+    user root
+    file /dev/kmsg w
+    rlimit memlock 1073741824 1073741824
+    oneshot
 
 on property:sys.boot_completed=1 && property:ro.product.vendor.device=laurel_sprout
     # Unlock Adreno 610 950 MHz peak, 600 MHz active floor, unified bus scaling

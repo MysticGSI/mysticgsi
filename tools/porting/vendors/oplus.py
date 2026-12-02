@@ -1,7 +1,12 @@
+import glob
+import io
 import os
 import re
+import tempfile
+import zipfile
 
 import fsops
+from tools.fs.ext4 import Ext4Error, Ext4Filesystem
 
 from ..binary import hexpatch, patch_elf_symbol
 from ..context import PatchContext
@@ -182,6 +187,131 @@ def _patch_oplus_performance_hal(ctx: PatchContext) -> None:
         )
     for path in targets:
         patch_elf_symbol(ctx, path, _OPLUS_PERF_INIT_HAL_SYM, "00008052C0035FD6")
+
+
+# Kernel 4.14 (Xiaomi Mi A3 / laurel_sprout) compatibility patches for Android 17
+# com.android.tethering APEX binaries. Generated at build time from the ROM's own
+# tethering APEX and bind-mounted only on ro.product.vendor.device=laurel_sprout
+# via init.laurel_sprout.rc so newer-kernel GSI targets remain untouched.
+_LAUREL_BPF_HEXPATCHES = {
+    "bin/netbpfload": (
+        "bin/netbpfload_laurel",
+        0o755,
+        (
+            # Skip BTF/map struct-size mismatch branch on kernel 4.14
+            (
+                "258340f99f0005eb41210054e11b40f93ffc00f1",
+                "258340f99f0005eb1f2003d5e11b40f93ffc00f1",
+            ),
+            # Bypass kernel >= 4.18 (0x412) version gate
+            (
+                "bf2303d5c0035fd6690800d01f4910712971443948010054",
+                "bf2303d5c0035fd6730800d0cb0000142971443948010054",
+            ),
+        ),
+        None,
+    ),
+    "lib64/libnetd_updatable.so": (
+        "lib64/libnetd_updatable_laurel.so",
+        0o644,
+        (
+            # Bypass kernel >= 4.18 / 5.x BPF map checks in libnetd_updatable
+            (
+                "780000f01f491071c808005408b3403988080036",
+                "780000f01f4910714600001408b3403988080036",
+            ),
+            (
+                "687e12531f010571e81c0054680000f008714039",
+                "687e12531f010571e7000014680000f008714039",
+            ),
+            (
+                "e0030391e60a009400e4006fc0ffffb000e43291",
+                "e0030391e60a009438050014c0ffffb000e43291",
+            ),
+        ),
+        None,
+    ),
+    "lib64/libservice-connectivity.so": (
+        "lib64/libservice-connectivity_laurel.so",
+        0o644,
+        (
+            # Ignore missing kernel 5.x BPF ringbuf error branch
+            (
+                "e0000094e82340b9e8010035480000b008fd42f9",
+                "e0000094e82340b91f2003d5480000b008fd42f9",
+            ),
+        ),
+        # Stub LoopbackEventHandler::Start() -> return 0 (no BPF_MAP_TYPE_RINGBUF on 4.14)
+        "_ZN7android3net12eventpolling20LoopbackEventHandler5StartEv",
+    ),
+}
+
+
+def _extract_tethering_apex_payload(apex_path: str, out_img: str) -> bool:
+    try:
+        with zipfile.ZipFile(apex_path, "r") as zf:
+            names = set(zf.namelist())
+            if "apex_payload.img" in names:
+                with zf.open("apex_payload.img") as src, open(out_img, "wb") as dst:
+                    dst.write(src.read())
+                return True
+            if "original_apex" in names:
+                with zipfile.ZipFile(io.BytesIO(zf.read("original_apex")), "r") as inner:
+                    if "apex_payload.img" not in inner.namelist():
+                        return False
+                    with inner.open("apex_payload.img") as src, open(out_img, "wb") as dst:
+                        dst.write(src.read())
+                    return True
+    except (OSError, zipfile.BadZipFile):
+        return False
+    return False
+
+
+def _prepare_laurel_bpf_compat(ctx: PatchContext) -> None:
+    system = ctx.system_root()
+    apex_dir = os.path.join(system, "apex")
+    candidates = sorted(
+        glob.glob(os.path.join(apex_dir, "*android.tethering*.apex"))
+    )
+    if not candidates:
+        return
+
+    with tempfile.TemporaryDirectory(prefix="tethering_bpf_") as tmp:
+        payload_img = os.path.join(tmp, "apex_payload.img")
+        if not _extract_tethering_apex_payload(candidates[0], payload_img):
+            return
+
+        staged: list[tuple[str, str, int]] = []
+        try:
+            with Ext4Filesystem(payload_img) as ext4:
+                for apex_rel, (sys_rel, mode, patches, stub_sym) in (
+                    _LAUREL_BPF_HEXPATCHES.items()
+                ):
+                    inode = ext4.lookup(apex_rel)
+                    if not inode or not inode.is_file:
+                        return
+                    tmp_bin = os.path.join(tmp, os.path.basename(sys_rel))
+                    with open(tmp_bin, "wb") as out_f:
+                        ext4.write_file(inode, out_f)
+                    with open(tmp_bin, "rb") as chk_f:
+                        raw = chk_f.read()
+                    for old_hex, _ in patches:
+                        if bytes.fromhex(old_hex) not in raw:
+                            return
+                    for old_hex, new_hex in patches:
+                        hexpatch(ctx, tmp_bin, old_hex, new_hex)
+                    if stub_sym and not patch_elf_symbol(
+                        ctx, tmp_bin, stub_sym, "00008052c0035fd6"
+                    ):
+                        return
+                    staged.append((tmp_bin, os.path.join(system, sys_rel), mode))
+        except (OSError, Ext4Error):
+            return
+
+        for src_path, dst_path, mode in staged:
+            os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+            fsops.copy_file(src_path, dst_path)
+            os.chmod(dst_path, mode)
 
 
 def _clean_multimedia_daemon_list(ctx: PatchContext) -> None:
@@ -560,6 +690,7 @@ def after_rom_patches(ctx: PatchContext) -> None:
     _patch_surfaceflinger_hwc(ctx)
     _patch_inputflinger_powerkey(ctx)
     _patch_oplus_performance_hal(ctx)
+    _prepare_laurel_bpf_compat(ctx)
     _ensure_zygote_and_mediaserver(ctx)
     _clean_multimedia_daemon_list(ctx)
     _clean_op15_overlays_and_features(ctx)
