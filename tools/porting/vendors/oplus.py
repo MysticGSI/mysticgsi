@@ -198,12 +198,15 @@ _LAUREL_BPF_HEXPATCHES = {
         "bin/netbpfload_laurel",
         0o755,
         (
-            # Skip BTF/map struct-size mismatch branch on kernel 4.14
+            # Skip fstat().st_dev check ("file %s is on device %llu, while we are on
+            # device %llu") which fails only because netbpfload is bind-mounted from
+            # /system rather than residing on the /apex/com.android.tethering block dev.
             (
                 "258340f99f0005eb41210054e11b40f93ffc00f1",
                 "258340f99f0005eb1f2003d5e11b40f93ffc00f1",
             ),
-            # Bypass kernel >= 4.18 (0x412) version gate
+            # Bypass hardcoded Android V+/25Q2/25Q4/26Q3 minimum kernel & LTS version
+            # checks (4.19/5.4/5.10/5.15) while keeping all real BPF/BTF checks intact.
             (
                 "bf2303d5c0035fd6690800d01f4910712971443948010054",
                 "bf2303d5c0035fd6730800d0cb0000142971443948010054",
@@ -215,7 +218,7 @@ _LAUREL_BPF_HEXPATCHES = {
         "lib64/libnetd_updatable_laurel.so",
         0o644,
         (
-            # Bypass kernel >= 4.18 / 5.x BPF map checks in libnetd_updatable
+            # Bypass kernel < 4.19 and < 5.4 version gates in libnetd_updatable
             (
                 "780000f01f491071c808005408b3403988080036",
                 "780000f01f4910714600001408b3403988080036",
@@ -224,6 +227,8 @@ _LAUREL_BPF_HEXPATCHES = {
                 "687e12531f010571e81c0054680000f008714039",
                 "687e12531f010571e7000014680000f008714039",
             ),
+            # Skip 4.19+ cgroup_skb (prog_netd_{egress,ingress}_stats) attach & self-test;
+            # 4.14 uses the loaded xtbpf, schedact_ingress_account, and cgroupsock progs.
             (
                 "e0030391e60a009400e4006fc0ffffb000e43291",
                 "e0030391e60a009438050014c0ffffb000e43291",
@@ -235,13 +240,14 @@ _LAUREL_BPF_HEXPATCHES = {
         "lib64/libservice-connectivity_laurel.so",
         0o644,
         (
-            # Ignore missing kernel 5.x BPF ringbuf error branch
+            # Ignore missing 5.8+ map_netd_local_net_note_op_ringbuf in
+            # LocalNetEventHandler::GetRingbuf() instead of aborting system_server.
             (
                 "e0000094e82340b9e8010035480000b008fd42f9",
                 "e0000094e82340b91f2003d5480000b008fd42f9",
             ),
         ),
-        # Stub LoopbackEventHandler::Start() -> return 0 (no BPF_MAP_TYPE_RINGBUF on 4.14)
+        # Stub LoopbackEventHandler::Start() -> return 0 (no 5.8+ netd ringbuf map)
         "_ZN7android3net12eventpolling20LoopbackEventHandler5StartEv",
     ),
 }
