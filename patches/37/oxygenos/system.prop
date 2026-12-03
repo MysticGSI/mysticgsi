@@ -1,0 +1,30 @@
+# OxygenOS 17 (OnePlus 15 / CPH2747) universal GSI system defaults
+
+# Prevent system_server OutOfMemoryError on 36m stock fallback heap
+dalvik.vm.heapstartsize=16m
+dalvik.vm.heapgrowthlimit=256m
+dalvik.vm.heapsize=512m
+dalvik.vm.heaptargetutilization=0.75
+dalvik.vm.heapminfree=8m
+dalvik.vm.heapmaxfree=32m
+
+# Override stock bringup software GLES flag
+persist.sys.force_sw_gles=0
+
+# Ensure 64-bit mediaserver runs when target vendor sets ro.zygote=zygote64_32
+ro.mediaserver.64b.enable=true
+
+# Disable OnePlus-proprietary UniRender/Altair composition and underscreen
+# light-sensor screenshot polling that require absent OnePlus vendor HALs
+ro.oplus.sys.unirender.composeuni.enable=0
+persist.sys.unirender.composeuni.enable=0
+persist.sys.altair.composeuni.enable=0
+ro.display.underscreen.lightsensor.support=0
+ro.display.underscreen.lightsensor.screenshot.period=0
+
+# Prevent Oplus codec/audio UX boost and volume HAL hooks from stalling on
+# absent OnePlus vendor HALs
+ro.boostcodecallocate.enable=0
+ro.audio.setux.disable=true
+ro.oplus.audio.support.stepless_volume=false
+ro.oplus.audio.aidl_volume=false

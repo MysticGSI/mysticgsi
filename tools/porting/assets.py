@@ -131,7 +131,14 @@ def apply_rom_patches(ctx: PatchContext) -> None:
         else:
             ctx.log(f"No init for {android_version}; patching stock init")
             patch_init(ctx)
-    elif ctx.rom_type in ("magicos", "emui", "harmonyos", "pixel"):
+    elif ctx.rom_type in (
+        "magicos",
+        "emui",
+        "harmonyos",
+        "pixel",
+        "oxygenos",
+        "coloros",
+    ):
         patch_init(ctx)
 
     system_prop_file = os.path.join(rom_patches_dir, "system.prop")
