@@ -155,7 +155,7 @@ python -m venv .venv
 ## Usage
 
 ```sh
-.venv/bin/python cli.py build <name> <firmware|URL> [--type <type>] [--format <lz4|lz4hc|lzma>] [--compress]
+.venv/bin/python cli.py build <name> <firmware|URL> [--type <type>] [--format <lz4|lz4hc|lzma>] [--compress] [--adb-pubkey <adbkey.pub>]
 .venv/bin/python cli.py rebuild <name> [--compress]
 .venv/bin/python cli.py list
 .venv/bin/python cli.py clean
@@ -203,6 +203,8 @@ firmware or URL - Path to the firmware or URL to download it from
 --no-merge - Build separate images instead of merging partitions into system
 --format <lz4|lz4hc|lzma> - Build EROFS with this compressor instead of ext4
 --avb-key /path/to/key.pem - Sign with the specified RSA private key
+--adb-pubkey /path/to/adbkey.pub - Use your ADB public key
+--adb-insecure - Enable insecure ADB (can't be used with --adb-pubkey)
 ```
 
 By default, an image is signed with AOSP's AVB RSA-2048 test key. You can pass `--avb-key /path/to/key.pem` to sign with your own RSA private key.
@@ -216,7 +218,6 @@ To keep separate system and product partitions:
 This writes `*-system.img`, `*-product.img`, and images for any other partitions
 normally merged into system. Partitions already inside system stay there.
 The ZIP contains each image as `<partition>.img`; `rebuild` keeps this layout.
-These images require a device that mounts the separate partitions.
 
 By default, images are ext4. `--format` builds EROFS instead, typically
 30-50% smaller: lz4hc saves less than lzma but reads faster on the device.
@@ -230,6 +231,24 @@ Example:
     https://dl.google.com/dl/android/aosp/raven-up1a.231105.003-factory-76a795d5.zip \
     --type pixel --compress
 ```
+
+
+### ADB without a confirmation dialog
+
+Build a local debug image with a public key from the computer that will
+connect to it:
+
+```sh
+.venv/bin/python cli.py build pixel-debug firmware.zip --type pixel --adb-pubkey ~/.android/adbkey.pub
+```
+
+This replaces `/adb_keys` in a system-as-root image, requires ADB
+authentication, and adds `-adb-debug` to the filename. The matching
+private key stays on your computer.
+
+Without either ADB flag, MysticGSI does not override `ro.adb.secure`.
+`--adb-insecure` disables authentication and cannot be combined with
+`--adb-pubkey`.
 
 ## Development
 

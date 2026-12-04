@@ -10,7 +10,6 @@ ro.nnapi.extensions.deny_on_product=true
 
 # Force ADB
 persist.sys.usb.config=adb,mtp
-ro.adb.secure=0
 ro.secure=0
 ro.debuggable=1
 

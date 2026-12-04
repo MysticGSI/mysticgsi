@@ -1,3 +1,7 @@
+# Google uses DEV for more than one release; require the paired preview SDK.
+PREVIEW_ANDROID_VERSIONS = {("DEV", "3801"): "18"}
+
+
 class SettingsProp:
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
@@ -118,7 +122,19 @@ class SettingsProp:
             "ro.product.product.manufacturer",
         )
 
+    def get_preview_android_version(self) -> str | None:
+        return PREVIEW_ANDROID_VERSIONS.get(
+            (
+                self.values.get("ro.build.version.codename"),
+                self.values.get("ro.build.version.preview_sdk"),
+            )
+        )
+
     def get_android_version(self) -> str:
+        preview = self.get_preview_android_version()
+        if preview is not None:
+            return preview
+
         codename = self.values.get("ro.build.version.codename")
         known_codenames = self.values.get("ro.build.version.known_codenames")
         if known_codenames and codename and str(codename) in known_codenames:

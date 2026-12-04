@@ -11,6 +11,7 @@ from typing import ClassVar
 import fsops
 import tools
 from tools.config import DEFAULT_PARTITIONS
+from tools.image.adb import install_public_key, set_auth_mode
 from tools.isa import find_cpu_features
 from tools.porting import naming
 from tools.porting.context import PatchContext
@@ -101,6 +102,8 @@ class RomPorter:
         self.image_partitions = ["system"]
         self.output_images = {}
         self.avb_key = None
+        self.adb_pubkey: bytes | None = None
+        self.adb_insecure = False
         self.base_firmware = None
         self.work_dir = f"{tmp_dir}/{rom_name}"
         self.cpu_warning = ""
@@ -315,6 +318,11 @@ class RomPorter:
             ctx.resolve_partitions()
             ctx.capture_info()
             run_patches(ctx)
+            if self.adb_pubkey is not None:
+                install_public_key(
+                    self.partition_dirs["system"], self.adb_pubkey
+                )
+                self.log("Installed a personal ADB public key for debugging")
             self.rom_type = ctx.rom_type
             self.device_model = ctx.info.device_model
             self.device_codename = ctx.info.device_codename
@@ -383,6 +391,21 @@ class RomPorter:
             except Exception:
                 traceback.print_exc()
 
+                return -1
+
+        if self.adb_pubkey is not None or self.adb_insecure:
+            try:
+                set_auth_mode(
+                    system_dir,
+                    require_auth=not self.adb_insecure,
+                    separate_product=(
+                        self.partition_dirs["product"]
+                        if "product" in self.image_partitions
+                        else None
+                    ),
+                )
+            except (OSError, ValueError) as e:
+                self.log(f"Cannot configure ADB authentication: {e}")
                 return -1
 
         self._save_stock_labels(placements)
@@ -535,11 +558,23 @@ class RomPorter:
         )
         if self.no_merge:
             output_name += "-separate"
+        if self.adb_pubkey is not None:
+            output_name += "-adb-debug"
+        elif self.adb_insecure:
+            output_name += "-adb-insecure"
 
         try:
             system_size = self._write_image(output_name)
             if system_size is None:
                 return -1
+            if self.adb_pubkey is not None:
+                self.build_info_text += (
+                    "ADB: authentication required; personal public key embedded\n"
+                )
+            elif self.adb_insecure:
+                self.build_info_text += (
+                    "ADB: authentication disabled; isolated local testing only\n"
+                )
             if self.cpu_warning:
                 self.build_info_text += (
                     f"CPU compatibility: {self.cpu_warning}\n"
