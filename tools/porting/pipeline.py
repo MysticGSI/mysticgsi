@@ -64,7 +64,6 @@ AB_FILES = [
 USB_DEBUGGING_PROPS = [
     ("ro.debuggable=0", "ro.debuggable=1"),
     ("ro.secure=1", "ro.secure=0"),
-    ("ro.adb.secure=1", "ro.adb.secure=0"),
 ]
 
 

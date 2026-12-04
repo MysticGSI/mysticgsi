@@ -216,6 +216,13 @@ class PatchContext:
             f"Architecture: {architecture}\n"
         )
 
+    def get_patch_sdk(self) -> int:
+        system_prop = self.partition_prop("system")
+        preview = system_prop.get_preview_android_version()
+        if preview in SDK_MAP:
+            return int(SDK_MAP[preview])
+        return system_prop.get_sdk_version()
+
     def is_android_version(self, target: int | str) -> bool:
         ver = self.info.android_version
         target_str = str(target)
@@ -225,7 +232,7 @@ class PatchContext:
         if CODENAME_MAP.get(ver) == target_str:
             return True
 
-        sdk = str(self.partition_prop("system").get_sdk_version())
+        sdk = str(self.get_patch_sdk())
         if target_str.isdigit() and target_str in SDK_MAP:
             next_sdk = SDK_MAP.get(str(int(target_str) + 1))
             if next_sdk:
@@ -236,7 +243,7 @@ class PatchContext:
         sdk = SDK_MAP.get(str(minimal_version))
         if sdk is None:
             return False
-        return self.partition_prop("system").get_sdk_version() >= int(sdk)
+        return self.get_patch_sdk() >= int(sdk)
 
     @staticmethod
     def first_prop(
