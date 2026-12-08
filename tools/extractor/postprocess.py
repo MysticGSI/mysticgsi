@@ -139,7 +139,11 @@ def _merge_sparse_chunks(staging_dir: str, logger):
         if logger:
             logger(f"Combining sparse chunks for {part}...")
         paths = [path for _, path in sorted(chunks)]
-        sparse.unsparse(paths, os.path.join(staging_dir, f"{part}.img"))
+        output_path = os.path.join(staging_dir, f"{part}.img")
+        if not sparse.unsparse(paths, output_path):
+            raise RuntimeError(
+                f"Failed to reconstruct sparse chunks for {part}"
+            )
         for path in paths:
             _remove(path)
 
