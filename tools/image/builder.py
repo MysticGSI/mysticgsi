@@ -141,7 +141,12 @@ def _strip_host_xattrs(source_dir: str) -> None:
         except OSError:
             continue
         for name in names:
-            if name == "security.selinux":
+            # Strip host filesystem ACLs, but preserve Android-relevant
+            # xattrs such as security.capability and user.* metadata.
+            if name not in (
+                "system.posix_acl_access",
+                "system.posix_acl_default",
+            ):
                 continue
             try:
                 os.removexattr(path, name, follow_symlinks=False)

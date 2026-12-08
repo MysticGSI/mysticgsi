@@ -3,6 +3,7 @@
 from typing import Dict, List, Optional, Set
 import hashlib
 import os
+import re
 import shutil
 import struct
 import tempfile
@@ -56,6 +57,11 @@ class LpExtent:
     @property
     def file_offset(self) -> int:
         return self.target_data * LP_SECTOR_SIZE
+
+
+def _valid_partition_name(name: str) -> bool:
+    """Return whether an LP partition name is safe as a single filename."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_]+", name))
 
 
 class LpPartition:
@@ -172,10 +178,13 @@ def read_lp_metadata(f) -> Optional[Dict[str, LpPartition]]:
     ):
         raw_name, _, first_ext, num_ext, _ = struct.unpack("<36sIIII", entry)
         name = raw_name.decode("utf-8", errors="ignore").rstrip("\x00")
-        if name:
-            partitions[name] = LpPartition(
-                name, extents[first_ext : first_ext + num_ext]
-            )
+        # LP partition names become output filenames in unpack_super(). Reject
+        # malformed names here so metadata cannot escape the extraction folder.
+        if not _valid_partition_name(name):
+            return None
+        partitions[name] = LpPartition(
+            name, extents[first_ext : first_ext + num_ext]
+        )
     return partitions
 
 
