@@ -44,8 +44,9 @@ def bytes_to_human(b: int) -> str:
     d = ""
     s = 0
 
-    while b > 1024:
-        d = f".{b % 1024 * 100 // 1024:02d}"
+    while b >= 1024:
+        remainder = b % 1024
+        d = f".{remainder * 100 // 1024:02d}"
         b //= 1024
         s += 1
 
