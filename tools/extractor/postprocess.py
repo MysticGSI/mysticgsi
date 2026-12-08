@@ -188,15 +188,22 @@ def _is_zstd(path: str) -> bool:
 def _finalize_image(img_path: str, dest_path: str, logger):
     """Moves img_path to dest_path, decompressing or unsparsing on the way."""
     name = os.path.basename(dest_path)
-    if HAS_ZSTD and _is_zstd(img_path):
+    if _is_zstd(img_path):
+        if not HAS_ZSTD:
+            raise RuntimeError(
+                f"Cannot decompress {name}: the Python zstandard package is required"
+            )
         if logger:
             logger(f"Decompressing zstd {name}...")
         try:
             with open(img_path, "rb") as in_f, open(dest_path, "wb") as out_f:
                 zstandard.ZstdDecompressor().copy_stream(in_f, out_f)
-            _remove(img_path)
-        except Exception:
-            shutil.move(img_path, dest_path)
+        except Exception as error:
+            _remove(dest_path)
+            raise RuntimeError(
+                f"Failed to decompress zstd image {name}: {error}"
+            ) from error
+        _remove(img_path)
     elif sparse.is_sparse(img_path):
         if logger:
             logger(f"Unsparsing {name}...")
