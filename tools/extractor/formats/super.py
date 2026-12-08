@@ -59,6 +59,11 @@ class LpExtent:
         return self.target_data * LP_SECTOR_SIZE
 
 
+def _valid_partition_name(name: str) -> bool:
+    """Return whether an LP partition name is safe as a single filename."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_]+", name))
+
+
 class LpPartition:
     def __init__(self, name: str, extents: List[LpExtent]):
         self.name = name
@@ -175,7 +180,7 @@ def read_lp_metadata(f) -> Optional[Dict[str, LpPartition]]:
         name = raw_name.decode("utf-8", errors="ignore").rstrip("\x00")
         # LP partition names become output filenames in unpack_super(). Reject
         # malformed names here so metadata cannot escape the extraction folder.
-        if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+        if not _valid_partition_name(name):
             return None
         partitions[name] = LpPartition(
             name, extents[first_ext : first_ext + num_ext]
