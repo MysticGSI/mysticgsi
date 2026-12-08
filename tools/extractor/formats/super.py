@@ -3,6 +3,7 @@
 from typing import Dict, List, Optional, Set
 import hashlib
 import os
+import re
 import shutil
 import struct
 import tempfile
@@ -172,10 +173,13 @@ def read_lp_metadata(f) -> Optional[Dict[str, LpPartition]]:
     ):
         raw_name, _, first_ext, num_ext, _ = struct.unpack("<36sIIII", entry)
         name = raw_name.decode("utf-8", errors="ignore").rstrip("\x00")
-        if name:
-            partitions[name] = LpPartition(
-                name, extents[first_ext : first_ext + num_ext]
-            )
+        # LP partition names become output filenames in unpack_super(). Reject
+        # malformed names here so metadata cannot escape the extraction folder.
+        if not re.fullmatch(r"[A-Za-z0-9_]+", name):
+            return None
+        partitions[name] = LpPartition(
+            name, extents[first_ext : first_ext + num_ext]
+        )
     return partitions
 
 
