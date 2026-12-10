@@ -128,7 +128,9 @@ def _rebuild_sdat(staging_dir: str, logger):
                 _remove(path)
 
 
-def _merge_sparse_chunks(staging_dir: str, logger):
+def _merge_sparse_chunks(
+    staging_dir: str, logger, targets: Optional[Set[str]] = None
+):
     groups: Dict[str, List[Tuple[int, str]]] = {}
     for path in glob.glob(os.path.join(staging_dir, "*")):
         match = SPARSECHUNK.match(os.path.basename(path))
@@ -136,10 +138,18 @@ def _merge_sparse_chunks(staging_dir: str, logger):
             groups.setdefault(match["part"], []).append((int(match["index"]), path))
 
     for part, chunks in groups.items():
+        name = f"{part}.img"
+        if targets is not None and not is_wanted(name, targets):
+            continue
+        chunks.sort()
+        if any(index != expected for expected, (index, _) in enumerate(chunks)):
+            raise RuntimeError(
+                f"Sparse chunk indices for {part} must be consecutive from 0"
+            )
         if logger:
             logger(f"Combining sparse chunks for {part}...")
-        paths = [path for _, path in sorted(chunks)]
-        output_path = os.path.join(staging_dir, f"{part}.img")
+        paths = [path for _, path in chunks]
+        output_path = os.path.join(staging_dir, name)
         if not sparse.unsparse(paths, output_path):
             raise RuntimeError(
                 f"Failed to reconstruct sparse chunks for {part}"
@@ -238,7 +248,7 @@ def postprocess_extracted_images(
 
     _decompress_lz4(staging_dir, logger)
     _rebuild_sdat(staging_dir, logger)
-    _merge_sparse_chunks(staging_dir, logger)
+    _merge_sparse_chunks(staging_dir, logger, targets)
     _merge_numbered_super_images(staging_dir, logger)
 
     super_images = _staged(staging_dir, "**/*super*.img") + _staged(

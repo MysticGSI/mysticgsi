@@ -122,26 +122,9 @@ def _read_header(f, offset: int, max_size: int) -> Optional[bytes]:
     return head
 
 
-def read_lp_metadata(f) -> Optional[Dict[str, LpPartition]]:
-    """Returns the partitions described by the first valid metadata slot."""
-    f.seek(0, os.SEEK_END)
-    file_size = f.tell()
-
-    geometry = _find_geometry(f, file_size)
-    if geometry is None:
-        return None
-    reserved, (_, _, _, max_size, slot_count, _) = geometry
-
-    metadata_start = reserved + 2 * LP_METADATA_GEOMETRY_SIZE
-    # Primary slots, then the backup copies that follow them.
-    for slot in range(2 * slot_count):
-        hdr_offset = metadata_start + slot * max_size
-        hdr_data = _read_header(f, hdr_offset, max_size)
-        if hdr_data is not None:
-            break
-    else:
-        return None
-
+def _read_slot_partitions(
+    f, hdr_offset: int, hdr_data: bytes
+) -> Optional[Dict[str, LpPartition]]:
     (
         _,
         _,
@@ -177,15 +160,37 @@ def read_lp_metadata(f) -> Optional[Dict[str, LpPartition]]:
         f, tables_start + part_offset, part_num_entries, part_entry_size, 52
     ):
         raw_name, _, first_ext, num_ext, _ = struct.unpack("<36sIIII", entry)
-        name = raw_name.decode("utf-8", errors="ignore").rstrip("\x00")
-        # LP partition names become output filenames in unpack_super(). Reject
-        # malformed names here so metadata cannot escape the extraction folder.
-        if not _valid_partition_name(name):
+        try:
+            name = raw_name.rstrip(b"\x00").decode("ascii")
+        except UnicodeDecodeError:
+            return None
+        if not _valid_partition_name(name) or name in partitions:
             return None
         partitions[name] = LpPartition(
             name, extents[first_ext : first_ext + num_ext]
         )
     return partitions
+
+
+def read_lp_metadata(f) -> Optional[Dict[str, LpPartition]]:
+    """Returns the partitions described by the first valid metadata slot."""
+    f.seek(0, os.SEEK_END)
+    geometry = _find_geometry(f, f.tell())
+    if geometry is None:
+        return None
+    reserved, (_, _, _, max_size, slot_count, _) = geometry
+
+    metadata_start = reserved + 2 * LP_METADATA_GEOMETRY_SIZE
+    # Primary slots, then the backup copies that follow them.
+    for slot in range(2 * slot_count):
+        hdr_offset = metadata_start + slot * max_size
+        hdr_data = _read_header(f, hdr_offset, max_size)
+        if hdr_data is None:
+            continue
+        partitions = _read_slot_partitions(f, hdr_offset, hdr_data)
+        if partitions is not None:
+            return partitions
+    return None
 
 
 def is_super_image(file_path: str) -> bool:

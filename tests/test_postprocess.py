@@ -1,6 +1,7 @@
 """Regression tests for extraction post-processing failures."""
 
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -27,6 +28,40 @@ class SparseChunkFailureTests(unittest.TestCase):
             with open(chunk, "rb") as source:
                 self.assertEqual(source.read(), b"original sparse chunk")
 
+    def test_bad_sparse_group_for_unrequested_partition_is_ignored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staging = Path(directory, "staging")
+            staging.mkdir()
+            modem_chunk = staging / "modem_sparsechunk.0"
+            modem_chunk.touch()
+            (staging / "system_a.img_sparsechunk.1").write_bytes(b"second")
+            (staging / "system_a.img_sparsechunk.0").write_bytes(b"first")
+
+            images = postprocess.postprocess_extracted_images(
+                str(staging), os.path.join(directory, "output"), {"system"}
+            )
+
+            self.assertEqual(set(images), {"system"})
+            self.assertEqual(Path(images["system"]).read_bytes(), b"firstsecond")
+            self.assertTrue(modem_chunk.exists())
+
+    def test_sparse_group_with_missing_or_duplicate_index_is_rejected(self):
+        invalid_groups = (
+            ("system_sparsechunk.1",),
+            ("system_sparsechunk.0", "system_sparsechunk.2"),
+            ("system_sparsechunk.0", "system.img_sparsechunk.0"),
+        )
+        for names in invalid_groups:
+            with self.subTest(names=names), tempfile.TemporaryDirectory() as work:
+                paths = [Path(work, name) for name in names]
+                for path in paths:
+                    path.write_bytes(b"chunk data")
+
+                with self.assertRaisesRegex(RuntimeError, "consecutive from 0"):
+                    postprocess._merge_sparse_chunks(work, None)
+
+                self.assertTrue(all(path.is_file() for path in paths))
+                self.assertFalse(Path(work, "system.img").exists())
 
 
 class ZstdFinalizationTests(unittest.TestCase):

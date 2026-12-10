@@ -3,9 +3,11 @@ Builds the system image: ext4 with mke2fs and e2fsdroid, or EROFS with
 mkfs.erofs.
 """
 
+import errno
 import json
 import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 from typing import Optional
@@ -124,11 +126,29 @@ def _file_contexts(
     )
 
 
+def _remove_xattrs(path: str, names: list[str]) -> None:
+    mode = os.lstat(path).st_mode
+    original_mode = stat.S_IMODE(mode)
+    restore_mode = not (stat.S_ISLNK(mode) or mode & stat.S_IWUSR)
+    # Removing xattrs requires write access even on read-only ROM files.
+    if restore_mode:
+        os.chmod(path, original_mode | stat.S_IWUSR, follow_symlinks=False)
+    try:
+        for name in names:
+            try:
+                os.removexattr(path, name, follow_symlinks=False)
+            except OSError as error:
+                if error.errno not in (errno.ENODATA, errno.ENOTSUP):
+                    raise
+    finally:
+        if restore_mode:
+            os.chmod(path, original_mode, follow_symlinks=False)
+
+
 def _strip_host_xattrs(source_dir: str) -> None:
     """
-    mkfs.erofs copies the build host's xattrs, such as POSIX ACLs, into the
-    image; e2fsdroid never does. It already skips the host's SELinux labels
-    when given file_contexts, and those can't be removed anyway.
+    Remove incidental host xattrs before mkfs.erofs copies them. Keep file
+    capabilities and leave SELinux labels to mkfs.erofs with file_contexts.
     """
     if not hasattr(os, "listxattr"):
         return
@@ -138,20 +158,16 @@ def _strip_host_xattrs(source_dir: str) -> None:
     for path in paths:
         try:
             names = os.listxattr(path, follow_symlinks=False)
-        except OSError:
-            continue
-        for name in names:
-            # Strip host filesystem ACLs, but preserve Android-relevant
-            # xattrs such as security.capability and user.* metadata.
-            if name not in (
-                "system.posix_acl_access",
-                "system.posix_acl_default",
-            ):
+        except OSError as error:
+            if error.errno == errno.ENOTSUP:
                 continue
-            try:
-                os.removexattr(path, name, follow_symlinks=False)
-            except OSError:
-                pass
+            raise
+        host_names = [
+            name for name in names
+            if name not in ("security.capability", "security.selinux")
+        ]
+        if host_names:
+            _remove_xattrs(path, host_names)
 
 
 def build_system_image(
@@ -304,7 +320,11 @@ def build_erofs_image(
         return 1
 
     _prepare_source(source_dir, mount_point)
-    _strip_host_xattrs(source_dir)
+    try:
+        _strip_host_xattrs(source_dir)
+    except OSError as error:
+        log(f"Failed to remove host xattrs for EROFS: {error}")
+        return 1
 
     work_dir = staging_dir or os.path.dirname(output_image) or "."
     if not file_contexts_path:
